@@ -1,13 +1,14 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { createAppointment } from "../_actions/create-appointment";
+import { useBlockedTimes } from "../_hooks/use-blocked-times";
 import { appointmentSchema, type AppointmentFormData } from "../_schemas/appointment-schema";
 
 interface ScheduleFormProps {
@@ -34,10 +35,35 @@ export function ScheduleForm({ clinicId, services, hours, timeZone }: ScheduleFo
     defaultValues: { name: "", email: "", phone: "", date: "", time: "", serviceId: "" },
   });
   const { errors, isSubmitting } = form.formState;
+  const { resetField } = form;
+  const [date, serviceId, time] = useWatch({ control: form.control, name: ["date", "serviceId", "time"] });
+  const { availability, error: availabilityError, isLoading, reload } = useBlockedTimes({
+    userId: clinicId,
+    date,
+    serviceId,
+  });
+  const currentHours = availability?.availableHours ?? hours;
+  const hasAvailableTimes = availability?.availableHours.some((hour) => !availability.blockedTimes.includes(hour)) ?? false;
+  const timeError = availabilityError ? { message: availabilityError } : errors.time;
+  let timePlaceholder = "Selecione um horário";
+  if (isLoading) timePlaceholder = "Consultando horários...";
+  if (availability && !hasAvailableTimes) timePlaceholder = "Sem horários disponíveis";
 
-  function fieldProps(name: keyof AppointmentFormData) {
+  useEffect(() => {
+    if (availability && time && (
+      !availability.availableHours.includes(time) || availability.blockedTimes.includes(time)
+    )) {
+      resetField("time");
+    }
+  }, [availability, time, resetField]);
+
+  function clearTime() {
+    resetField("time");
+  }
+
+  function fieldProps(name: keyof AppointmentFormData, onChange?: () => void) {
     return {
-      ...form.register(name),
+      ...form.register(name, { onChange }),
       id: `${id}-${name}`,
       required: true,
       "aria-invalid": !!errors[name],
@@ -46,7 +72,8 @@ export function ScheduleForm({ clinicId, services, hours, timeZone }: ScheduleFo
   }
 
   async function onSubmit(values: AppointmentFormData) {
-    if (!canSchedule) return;
+    if (!canSchedule || !availability || values.date !== date || values.serviceId !== serviceId) return;
+    if (!availability.availableHours.includes(values.time) || availability.blockedTimes.includes(values.time)) return;
 
     setConfirmation("");
 
@@ -54,6 +81,7 @@ export function ScheduleForm({ clinicId, services, hours, timeZone }: ScheduleFo
       const result = await createAppointment(clinicId, values);
       if (!result.success) {
         form.setError("root", { message: result.message });
+        reload();
         return;
       }
 
@@ -96,7 +124,7 @@ export function ScheduleForm({ clinicId, services, hours, timeZone }: ScheduleFo
 
           <Field data-invalid={!!errors.serviceId}>
             <FieldLabel htmlFor={`${id}-serviceId`}>Serviço</FieldLabel>
-            <select className={selectClassName} {...fieldProps("serviceId")}>
+            <select className={selectClassName} {...fieldProps("serviceId", clearTime)}>
               <option value="">Selecione um serviço</option>
               {services.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
@@ -106,17 +134,32 @@ export function ScheduleForm({ clinicId, services, hours, timeZone }: ScheduleFo
           <div className="grid gap-5 sm:grid-cols-2">
             <Field data-invalid={!!errors.date}>
               <FieldLabel htmlFor={`${id}-date`}>Data</FieldLabel>
-              <Input className="min-h-11" type="date" {...fieldProps("date")} />
+              <Input className="min-h-11" type="date" {...fieldProps("date", clearTime)} />
               <FieldError id={`${id}-date-error`} errors={[errors.date]} />
             </Field>
 
-            <Field data-invalid={!!errors.time}>
+            <Field data-invalid={!!timeError}>
               <FieldLabel htmlFor={`${id}-time`}>Horário</FieldLabel>
-              <select className={selectClassName} {...fieldProps("time")}>
-                <option value="">Selecione um horário</option>
-                {hours.map((hour) => <option key={hour} value={hour}>{hour}</option>)}
+              <select
+                className={selectClassName}
+                {...fieldProps("time")}
+                value={time}
+                disabled={!hasAvailableTimes}
+                aria-busy={isLoading}
+                aria-invalid={!!timeError}
+                aria-describedby={timeError ? `${id}-time-error` : undefined}
+              >
+                <option value="">{timePlaceholder}</option>
+                {currentHours.map((hour) => (
+                  <option key={hour} value={hour} disabled={availability?.blockedTimes.includes(hour)}>{hour}</option>
+                ))}
               </select>
-              <FieldError id={`${id}-time-error`} errors={[errors.time]} />
+              <FieldError id={`${id}-time-error`} errors={[timeError]} />
+              {availabilityError && (
+                <Button type="button" variant="link" className="justify-start px-0" onClick={reload}>
+                  Tentar novamente
+                </Button>
+              )}
             </Field>
           </div>
           <p className="text-sm text-muted-foreground">Fuso horário da clínica ({timeZone})</p>
@@ -126,7 +169,7 @@ export function ScheduleForm({ clinicId, services, hours, timeZone }: ScheduleFo
       {errors.root?.message && <p role="alert" className="text-sm text-destructive">{errors.root.message}</p>}
       {confirmation && <p role="status" className="text-sm font-medium">{confirmation}</p>}
 
-      <Button type="submit" className="min-h-11 w-full" disabled={!canSchedule || isSubmitting}>
+      <Button type="submit" className="min-h-11 w-full" disabled={!canSchedule || !hasAvailableTimes || isSubmitting}>
         {isSubmitting ? "Confirmando..." : "Confirmar agendamento"}
       </Button>
     </form>

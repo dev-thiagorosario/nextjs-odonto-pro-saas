@@ -4,29 +4,12 @@ import Image from "next/image";
 
 import type { getInfoSchedule } from "../_data-access/get-info-schedule";
 import { ScheduleForm } from "./schedule-form";
-import { useState } from "react";
 
 interface ScheduleContentProps {
   clinic: NonNullable<Awaited<ReturnType<typeof getInfoSchedule>>>;
 }
 
-interface TimeSlot {
-  time: string;
-  isAvailable: boolean;
-
-}
-
 export function ScheduleContent({ clinic }: ScheduleContentProps) {
-
-  const [selectedTime, setSelectedTime] = useState("")
-  const [avaiableTimeSlots, setAvailbleTimeSlots] = useState<TimeSlot[]>([])
-  const [loadingSlots, setLoadingSlots] = useState(false);
-
-  // Horarios Bloqueados
-  const [blockedTimes, setBlockedTimes] = useState<string[]>([])
-
-  // Função que busca horarios bloqueados
-
   return (
     <main className="min-h-svh flex flex-col">
       <div className="h-32 bg-emerald-500" />
