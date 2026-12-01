@@ -1,16 +1,29 @@
-//Backend /api/schedule/get-appointments
+import { type NextRequest, NextResponse } from "next/server";
 
-import { NextRequest, NextResponse } from "next/server";
-
-// Buscar, buscar se tem agendamentos (appoiments) em uma daa especifica da clinica
-
-// quais horarios estão reservados
-
-// calculo de horarios ex: o atendimento "x" demora em media 1 hora para ser concluido logo se esse atendimento for agendado para as 08:00 o horario das 08:30 tem que estar indisponivel,
-// ou se o atendimento y demora 3 horas para a sua conclusão e ele marcou para o horario das 13, nos só temos horario disponivel as 16
+import { getBlockedTimesSchema } from "../_schemas/get-blocked-times-schema";
+import { getBlockedTimesUseCase } from "../_use-cases/get-blocked-times-use-case";
 
 export async function GET(request: NextRequest) {
-  return NextResponse.json({
+  const { searchParams } = request.nextUrl;
+  const parsed = getBlockedTimesSchema.safeParse({
+    userId: searchParams.get("userId"),
+    date: searchParams.get("date"),
+    serviceId: searchParams.get("serviceId"),
+  });
 
-  })
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Informe uma clínica, uma data e um serviço válidos." }, { status: 400 });
+  }
+
+  try {
+    const result = await getBlockedTimesUseCase(parsed.data);
+    if (!result) {
+      return NextResponse.json({ error: "Clínica ou serviço indisponível." }, { status: 404 });
+    }
+
+    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("Falha ao consultar horários bloqueados:", error);
+    return NextResponse.json({ error: "Não foi possível consultar os horários." }, { status: 500 });
+  }
 }

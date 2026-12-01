@@ -2,6 +2,9 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getConflictingTimes } from "@/app/api/schedule/_data-access/get-conflicting-times";
+import { getService } from "@/app/api/schedule/_data-access/get-service";
+import { getAppointmentInterval, getClinicLocalDateTime, isFutureAppointment } from "@/app/api/schedule/_services/appointment-time";
 import { appointmentSchema } from "../_schemas/appointment-schema";
 
 const unavailable = { success: false, message: "Este horário está indisponível. Escolha outro horário." };
@@ -16,43 +19,23 @@ export async function createAppointment(clinicId: string, values: unknown) {
 
   try {
     return await prisma.$transaction(async (tx) => {
-      const service = await tx.service.findUnique({
-        where: { id: patientAndService.serviceId, userId: clinicId, status: true, user: { status: true } },
-        select: { duration: true, user: { select: { availableHours: true, timezone: true } } },
-      });
+      const service = await getService(tx, clinicId, patientAndService.serviceId);
 
       if (!service || !service.user.availableHours.includes(time)) {
         return unavailable;
       }
 
-      const localNow = new Intl.DateTimeFormat("sv-SE", {
-        timeZone: service.user.timezone ?? "America/Bahia",
-        dateStyle: "short",
-        timeStyle: "short",
-      }).format(new Date());
-
-      if (`${date} ${time}` <= localNow) {
+      const localNow = getClinicLocalDateTime(service.user.timezone);
+      if (!isFutureAppointment(date, time, localNow)) {
         return { success: false, message: "Escolha uma data e um horário futuros." };
       }
 
+      const interval = getAppointmentInterval(date, time, service.duration);
+      const conflicts = await getConflictingTimes(tx, clinicId, [interval]);
+      if (conflicts.length > 0) return unavailable;
+
       // Store the clinic's calendar date at UTC midnight. The local time has its own column.
       const appointmentDate = new Date(`${date}T00:00:00.000Z`);
-      const start = new Date(`${date}T${time}:00.000Z`);
-      const end = new Date(start.getTime() + service.duration * 60_000);
-
-      const [conflict] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT appointment.id
-        FROM "Appointment" AS appointment
-        JOIN "Service" AS service ON service.id = appointment."serviceId"
-        WHERE appointment."userId" = ${clinicId}
-          AND appointment."appointmentDate" <= ${end}
-          AND appointment."appointmentDate"::date + appointment.time::time < ${end}
-          AND appointment."appointmentDate"::date + appointment.time::time
-                + service.duration * interval '1 minute' > ${start}
-        LIMIT 1
-      `;
-
-      if (conflict) return unavailable;
 
       await tx.appointment.create({
         data: { ...patientAndService, userId: clinicId, appointmentDate, time },
