@@ -11,15 +11,18 @@ export async function getBlockedTimesUseCase({ userId, date, serviceId }: GetBlo
   if (!service) return null;
 
   const { availableHours, timezone } = service.user;
+
   const localNow = getClinicLocalDateTime(timezone);
+
   const intervals = availableHours
     .filter((time) => isFutureAppointment(date, time, localNow))
     .map((time) => getAppointmentInterval(date, time, service.duration));
+
   const conflicts = new Set(await getConflictingTimes(prisma, userId, intervals));
 
   const blockedTimes = availableHours.filter((time) =>
     !isFutureAppointment(date, time, localNow) || conflicts.has(time),
   );
 
-  return { availableHours, blockedTimes };
+  return { blockedTimes };
 }
