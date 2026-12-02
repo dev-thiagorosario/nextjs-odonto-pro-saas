@@ -21,5 +21,7 @@
     "activityBar.background": "#000b35",
     "titleBar.activeBackground": "#000b35",
     "editor.background": "#040000"
-  }
+  },
+  "WillLuke.nextjs.addTypesOnSave": true,
+  "WillLuke.nextjs.hasPrompted": true
 }
