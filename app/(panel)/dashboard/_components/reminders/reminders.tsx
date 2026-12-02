@@ -8,7 +8,7 @@ export async function Reminders({ userId }: { userId: string }){
 
   return (
     <div className="">
-      <ReminderContent />
+      <ReminderContent/>
     </div>
   )
 }
