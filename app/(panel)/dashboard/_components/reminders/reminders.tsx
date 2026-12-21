@@ -1,5 +1,5 @@
 import { getReminders } from "../../_data-access/get-reminders"
-import { ReminderContent } from "./reminder-content"
+import { ReminderList } from "./reminder-list"
 
 
 export async function Reminders({ userId }: { userId: string }){
@@ -8,7 +8,7 @@ export async function Reminders({ userId }: { userId: string }){
 
   return (
     <div className="">
-      <ReminderContent reminder={reminders} />
+      <ReminderList reminder={reminders} />
     </div>
   )
 }
