@@ -5,20 +5,42 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useReminderForm } from "./reminder-form"
+import { createReminder } from "../../_actions/create-reminder"
 
-export function ReminderContent() {
+export function ReminderContent({ onSuccess }: { onSuccess: () => void }) {
   const formId = useId()
   const nameId = `${formId}-name`
   const nameErrorId = `${nameId}-error`
   const descriptionId = `${formId}-description`
   const descriptionErrorId = `${descriptionId}-error`
   const form = useReminderForm()
-  const { errors } = form.formState
+  const { errors, isSubmitting } = form.formState
+
+  async function onSubmit(data: { name:string; description: string }) {
+    try{
+      const response = await createReminder(data)
+
+      if (response.error) {
+        form.setError("root",{
+          message: response.error
+        })
+
+        return
+      }
+
+      form.reset()
+      onSuccess()
+    }catch{
+      form.setError("root",{
+        message: "Erro inesperado ao cadastrar o lembrete"
+      })
+    }
+  }
 
   return (
     <form
       noValidate
-      onSubmit={(event) => event.preventDefault()}
+      onSubmit={form.handleSubmit(onSubmit)}
       className="space-y-4 py-4"
     >
       <Field data-invalid={!!errors.name}>
@@ -49,7 +71,8 @@ export function ReminderContent() {
         <FieldError id={descriptionErrorId} errors={[errors.description]} />
       </Field>
 
-      <Button type="submit" disabled>
+      {errors.root?.message && <FieldError>{errors.root.message}</FieldError>}
+      <Button type="submit" disabled={isSubmitting}>
         Cadastrar lembrete
       </Button>
     </form>

@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import type { Reminder } from "@/generated/prisma/client"
 import { Button } from "@/components/ui/button"
@@ -20,6 +21,7 @@ interface ReminderListProps{
 
 export function ReminderList({ reminder }: ReminderListProps){
 
+  const [open, setOpen] = useState(false)
   const router = useRouter();
 
   async function handleDeleteReminder(id: string) {
@@ -41,7 +43,7 @@ export function ReminderList({ reminder }: ReminderListProps){
           <CardTitle className="text-xl md:text-2xl font-bold">Lembretes: </CardTitle>
 
 
-          <Dialog>
+          <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger
               aria-label="Novo lembrete"
               render={<Button type="button" variant="ghost" className="w-9 p-0" />}
@@ -54,7 +56,7 @@ export function ReminderList({ reminder }: ReminderListProps){
                 <DialogDescription>Criar um novo lembrete</DialogDescription>
               </DialogHeader>
 
-              <ReminderContent />
+              <ReminderContent onSuccess={() => setOpen(false)} />
             </DialogContent>
           </Dialog>
 
@@ -71,7 +73,10 @@ export function ReminderList({ reminder }: ReminderListProps){
               key={item.id}
               className="flex flex-wrap flex-row items-center justify-between py-2 bg-yellow-200 mb-2 px-2"
             >
-              <p className="text-sm lg:text-base">{item.description}</p>
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <strong>{item.name}</strong>
+                <p className="text-sm lg:text-base">{item.description}</p>
+              </div>
 
             <Button className="bg-red-500 hover:bg-red-400 shadow-none rounded-full p-2"
               size="sm"

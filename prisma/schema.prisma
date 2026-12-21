@@ -76,6 +76,7 @@ model Appointment {
 
 model Reminder {
   id          String @id @default(uuid())
+  name        String
   description String
 
   userId String
